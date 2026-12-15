@@ -103,7 +103,7 @@ function renderIntervals(el, state) {
     el.innerHTML = `${head}
       <form class="card form-grid" id="icu-form" novalidate>
         <p class="muted small span-2">Every ride in your plan goes to your Intervals.icu calendar as a structured workout,
-          and again whenever you load or update the plan. In Intervals.icu, connect MyWhoosh (Settings → Connections):
+          and again whenever you load or update the plan. In MyWhoosh (5.2.0 or later), connect Intervals.icu (Profile → Connections):
           it gets the next 7 days, ready to ride with one click. Targets go as % of FTP, so set the same FTP in both.</p>
         <div class="field">
           <label class="label" for="icu-key">API key</label>

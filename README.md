@@ -38,7 +38,7 @@ Every ride in the plan is sent to your Intervals.icu calendar as a structured wo
 Setup (once):
 
 1. Run `supabase/schema.sql` again (adds `intervals_links`) and deploy the function: `supabase functions deploy intervals-sync --no-verify-jwt` (the function checks the sign-in itself).
-2. In Intervals.icu: Settings → Connections → MyWhoosh. Set the same FTP in Intervals.icu and MyWhoosh: targets go as % of FTP.
+2. In MyWhoosh (5.2.0 or later): Profile → Connections → Intervals.icu → Connect, then authorise MyWhoosh in Intervals.icu. Set the same FTP in Intervals.icu and MyWhoosh: targets go as % of FTP.
 3. In Apex: Profile → Intervals.icu → MyWhoosh, paste the API key (Intervals.icu → Settings → Developer Settings) and **Connect**. The plan goes out straight away.
 
 What is sent: rides only. Rest, lift/gym and race days (`Race`, `Nationals`, `Gran Fondo`, `E-Fondo`, or `Venue` `Event`) are not. Each ride is fitted to `Hrs_Indoor`, the trainer time.
