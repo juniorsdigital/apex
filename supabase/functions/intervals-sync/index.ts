@@ -9,7 +9,7 @@
 // POST { action: 'push', events, from }              upsert these events and delete Apex
 //                                                    events from `from` on that are gone
 //
-// Deploy: supabase functions deploy intervals-sync
+// Deploy: supabase functions deploy intervals-sync --no-verify-jwt
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 const API = 'https://intervals.icu/api/v1'
@@ -41,13 +41,12 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return reply({ error: 'POST only' }, 405)
 
-  const url = Deno.env.get('SUPABASE_URL')!
-  const userClient = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
-    global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } }
-  })
-  const { data: { user } } = await userClient.auth.getUser()
+  // The function checks the rider's token itself (deployed with verify_jwt off,
+  // which projects on the new API keys need).
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+  const { data: { user } } = token ? await admin.auth.getUser(token) : { data: { user: null } }
   if (!user) return reply({ error: 'Sign in first' }, 401)
-  const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
   let body: Record<string, unknown>
   try { body = await req.json() } catch { return reply({ error: 'Bad request' }, 400) }
