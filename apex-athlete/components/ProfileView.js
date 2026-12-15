@@ -1,6 +1,8 @@
-// Profile — rider details (name, FTP, weight, max HR).
+// Profile — rider details (name, FTP, weight, max HR) and the Intervals.icu link.
 import { signOut } from '../lib/supabase.js'
 import { esc, friendlyError, validateForm, clearErrorsOnInput } from '../lib/util.js'
+import { connectIntervals, disconnectIntervals, setAutoPush, loadIntervalsLink } from '../lib/intervals.js'
+import { syncIntervals, renderApp } from '../app.js'
 
 const FIELDS = [
   { name: 'full_name',  label: 'Name',            type: 'text',   placeholder: 'Your name', autocomplete: 'name' },
@@ -36,6 +38,8 @@ export function renderProfile(state) {
         <button type="submit" class="btn btn-primary" id="profile-save">Save profile</button>
       </div>
     </form>
+
+    <section class="section" aria-labelledby="icu-h" id="icu-section"></section>
 
     <section class="section" aria-labelledby="account-h">
       <div class="section-head"><h2 id="account-h">Account</h2></div>
@@ -76,5 +80,114 @@ export function renderProfile(state) {
   })
 
   wrap.querySelector('#profile-signout').addEventListener('click', () => signOut())
+  renderIntervals(wrap.querySelector('#icu-section'), state)
   return wrap
+}
+
+function lastSent(link) {
+  if (!link.last_pushed) return 'Nothing sent yet.'
+  const when = new Date(link.last_pushed).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  const r = link.last_result || {}
+  if (r.error) return `Last try ${when} failed: ${r.error}`
+  return `Last sent ${when}: ${r.sent} workouts${r.removed ? `, ${r.removed} removed` : ''}.`
+}
+
+// Intervals.icu → MyWhoosh. Connected: rides go out by themselves whenever the plan changes.
+function renderIntervals(el, state) {
+  const link = state.intervals
+  const head = `
+    <div class="section-head"><h2 id="icu-h">Intervals.icu → MyWhoosh</h2>
+      ${link ? '<span class="badge badge-success">Connected</span>' : ''}</div>`
+
+  if (!link) {
+    el.innerHTML = `${head}
+      <form class="card form-grid" id="icu-form" novalidate>
+        <p class="muted small span-2">Every ride in your plan goes to your Intervals.icu calendar as a structured workout,
+          and again whenever you load or update the plan. In Intervals.icu, connect MyWhoosh (Settings → Connections):
+          it gets the next 7 days, ready to ride with one click. Targets go as % of FTP, so set the same FTP in both.</p>
+        <div class="field">
+          <label class="label" for="icu-key">API key</label>
+          <input class="input" id="icu-key" name="api_key" type="password" autocomplete="off" required>
+          <p class="faint small" style="margin-top:var(--space-1)">Intervals.icu → Settings → Developer Settings.</p>
+        </div>
+        <div class="field">
+          <label class="label" for="icu-athlete">Athlete ID <span class="faint">(optional)</span></label>
+          <input class="input" id="icu-athlete" name="athlete_id" type="text" placeholder="i12345" autocomplete="off">
+          <p class="faint small" style="margin-top:var(--space-1)">Leave blank to use the key's own account.</p>
+        </div>
+        <div class="span-2 row-between">
+          <span id="icu-status" class="inline-status" role="status"></span>
+          <button type="submit" class="btn btn-primary" id="icu-connect">Connect</button>
+        </div>
+      </form>`
+    const form = el.querySelector('#icu-form')
+    clearErrorsOnInput(form)
+    form.addEventListener('submit', async e => {
+      e.preventDefault()
+      if (!validateForm(form, { api_key: 'Paste your API key.' })) return
+      const btn = el.querySelector('#icu-connect')
+      const status = el.querySelector('#icu-status')
+      btn.disabled = true
+      btn.textContent = 'Connecting…'
+      const fd = new FormData(form)
+      const { error } = await connectIntervals(fd.get('api_key').trim(), fd.get('athlete_id').trim())
+      if (error) {
+        btn.disabled = false
+        btn.textContent = 'Connect'
+        status.className = 'inline-status is-error'
+        status.textContent = friendlyError(error, 'connect Intervals.icu')
+        return
+      }
+      state.intervals = await loadIntervalsLink(state.user.id)
+      renderApp()
+      if (state.plan) syncIntervals()
+    })
+    return
+  }
+
+  el.innerHTML = `${head}
+    <div class="card stack">
+      <p class="small">Sending to <strong>${esc(link.athlete_name || link.athlete_id)}</strong> <span class="faint">(${esc(link.athlete_id)})</span>.
+        <span class="muted">${esc(lastSent(link))}</span></p>
+      <label class="small" style="display:flex;gap:var(--space-2);align-items:center">
+        <input type="checkbox" id="icu-auto" ${link.auto_push ? 'checked' : ''}>
+        Send the plan by itself whenever I load or update it
+      </label>
+      <div class="row-between">
+        <span id="icu-status" class="inline-status" role="status"></span>
+        <div style="display:flex;gap:var(--space-2)">
+          <button class="btn btn-ghost btn-sm" id="icu-disconnect">Disconnect</button>
+          <button class="btn btn-primary btn-sm" id="icu-push" ${state.plan ? '' : 'disabled'}>Send plan now</button>
+        </div>
+      </div>
+    </div>`
+
+  const status = el.querySelector('#icu-status')
+  el.querySelector('#icu-auto').addEventListener('change', async e => {
+    const { error } = await setAutoPush(e.target.checked)
+    if (error) {
+      e.target.checked = !e.target.checked
+      status.className = 'inline-status is-error'
+      status.textContent = friendlyError(error, 'save that')
+      return
+    }
+    link.auto_push = e.target.checked
+  })
+  el.querySelector('#icu-push').addEventListener('click', async e => {
+    e.target.disabled = true
+    e.target.textContent = 'Sending…'
+    await syncIntervals()
+    e.target.disabled = false
+    e.target.textContent = 'Send plan now'
+  })
+  el.querySelector('#icu-disconnect').addEventListener('click', async () => {
+    const { error } = await disconnectIntervals()
+    if (error) {
+      status.className = 'inline-status is-error'
+      status.textContent = friendlyError(error, 'disconnect')
+      return
+    }
+    state.intervals = null
+    renderApp()
+  })
 }

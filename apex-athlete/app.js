@@ -2,7 +2,8 @@ import { getSessionUser, onAuthStateChange } from './lib/supabase.js'
 import { createGuestStore, createCloudStore } from './lib/store.js'
 import { parsePlan, mergePlanCsv } from './lib/plan.js'
 import { parseNutrition } from './lib/nutrition.js'
-import { esc, refreshIcons } from './lib/util.js'
+import { esc, refreshIcons, toast, friendlyError } from './lib/util.js'
+import { loadIntervalsLink, pushPlanToIntervals } from './lib/intervals.js'
 import { enterPage, grow } from './lib/motion.js'
 import { renderLogin } from './components/LoginView.js'
 import { renderSidebar, NAV_ITEMS, LOGO_SVG } from './components/Sidebar.js'
@@ -41,6 +42,7 @@ export const state = {
   nutrition: null,   // parsed nutrition plan (see lib/nutrition.js), or null
   nutritionMeta: null,
   checks: {},        // meals eaten and groceries in the cart, by key
+  intervals: null,   // Intervals.icu link (no key), or null; see lib/intervals.js
   currentView: lastView[savedMode()],
   loading: true,
   error: null
@@ -92,8 +94,29 @@ export async function reload() {
   state.journal = data.journal || {}
   applyPlan(data.plan)
   applyNutrition(data.nutrition)
+  state.intervals = state.user ? await loadIntervalsLink(state.user.id) : null
   state.error = data.error ? data.error.message : null
   renderApp()
+}
+
+/**
+ * Send the plan's rides from today on to Intervals.icu (and from there MyWhoosh).
+ * Runs by itself after every plan load or update when the link is on auto.
+ */
+export async function syncIntervals({ quiet = false } = {}) {
+  if (!state.user || !state.plan || !state.intervals) return { error: new Error('Connect Intervals.icu first') }
+  const result = await pushPlanToIntervals(state.plan, state.profile)
+  state.intervals = (await loadIntervalsLink(state.user.id)) || state.intervals
+  if (result.error) {
+    toast(friendlyError(result.error, 'send the plan to Intervals.icu'), { error: true })
+  } else if (!quiet || result.skipped.length) {
+    const skipped = result.skipped.length
+      ? ` ${result.skipped.length} couldn't be read (${result.skipped.slice(0, 3).map(s => s.date).join(', ')}${result.skipped.length > 3 ? '…' : ''}); add Steps for them.`
+      : ''
+    toast(`Sent ${result.sent} workouts to Intervals.icu${result.removed ? `, removed ${result.removed}` : ''}. MyWhoosh gets the next 7 days.${skipped}`)
+  }
+  if (state.currentView === 'profile') renderApp()
+  return result
 }
 
 /** Validate and save a plan CSV. Returns { error } with a sentence on failure. */
@@ -104,6 +127,8 @@ export async function savePlan(fileName, csv) {
   if (error) return { error }
   applyPlan(data)
   renderApp()
+  // Passive: a new or changed plan goes to Intervals.icu without asking.
+  if (state.intervals?.auto_push) syncIntervals()
   return { plan: state.plan }
 }
 

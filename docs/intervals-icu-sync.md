@@ -108,8 +108,8 @@ fill the Today check-in automatically and make the coach prompt much sharper.
 
 ## Later
 
-- **Push plans to the head unit:** `POST /athlete/{id}/events` with `category: "WORKOUT"`
-  puts a planned Apex ride on the intervals.icu calendar, which syncs to Garmin and Zwift.
+- **Push plans to the head unit:** built. See "Workouts on MyWhoosh" in the README
+  (`lib/workout.js`, `lib/intervals.js`, `supabase/functions/intervals-sync`).
 - **Coach in the app:** an Edge Function that sends the coach prompt to the Claude API and saves
   the reply against the highlighted days, so advice lives next to the rides it is about.
   The copy-and-paste flow on the calendar is the no-cost version of this today.

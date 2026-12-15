@@ -125,3 +125,30 @@ create policy "own nutrition plan" on public.nutrition_plans
   for all to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
+
+-- Intervals.icu link: planned rides go to the rider's Intervals.icu calendar,
+-- which sends the next 7 days to MyWhoosh, Zwift and Garmin. Only the
+-- intervals-sync Edge Function (service role) writes here or reads api_key;
+-- the app reads the other columns to show the connection.
+create table if not exists public.intervals_links (
+  user_id       uuid primary key references auth.users (id) on delete cascade,
+  athlete_id    text not null,
+  athlete_name  text,
+  api_key       text not null,
+  auto_push     boolean not null default true,
+  pushed_ids    text[] not null default '{}',   -- external_ids Apex has sent, e.g. apex-2026-12-16-s1
+  last_pushed   timestamptz,
+  last_result   jsonb,                           -- { sent, removed, from } or { error }
+  updated_at    timestamptz not null default now()
+);
+
+alter table public.intervals_links enable row level security;
+
+drop policy if exists "read own intervals link" on public.intervals_links;
+create policy "read own intervals link" on public.intervals_links
+  for select to authenticated
+  using ((select auth.uid()) = user_id);
+
+revoke all on public.intervals_links from anon, authenticated;
+grant select (user_id, athlete_id, athlete_name, auto_push, last_pushed, last_result, updated_at)
+  on public.intervals_links to authenticated;
