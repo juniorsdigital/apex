@@ -4,7 +4,7 @@
 // icons, supabase-js): cache first. Supabase API calls are never cached.
 // Bump VERSION when the list of SHELL files changes.
 
-const VERSION = 'apex-v4'
+const VERSION = 'apex-v5'
 const SHELL = [
   './',
   './index.html',
@@ -13,12 +13,14 @@ const SHELL = [
   './styles.css',
   './manifest.webmanifest',
   './icons/icon-192.png',
+  './lib/intervals.js',
   './lib/motion.js',
   './lib/nutrition.js',
   './lib/plan.js',
   './lib/store.js',
   './lib/supabase.js',
   './lib/util.js',
+  './lib/workout.js',
   './components/DaySession.js',
   './components/FuelPlan.js',
   './components/FuelToday.js',

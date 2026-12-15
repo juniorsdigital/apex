@@ -169,7 +169,7 @@ function blankSession() {
   return {
     id: '', n: 0, label: '', time: '', kind: 'endurance', dayType: '', title: '', workout: '',
     duration: '', hoursOutdoor: null, hoursIndoor: null, venue: '', intensity: '', fueling: '',
-    extra: [], planB: '', indoorPlan: '', coach: [], gapBefore: '', shared: null
+    extra: [], planB: '', indoorPlan: '', coach: [], gapBefore: '', shared: null, steps: ''
   }
 }
 
@@ -217,7 +217,7 @@ function rowSessions(r) {
     label: isNaN(Number(r.Session)) ? r.Session || '' : '', time: r.Time || '',
     kind: kind.id, dayType: r.Day_Type || kind.label, workout: r.Workout, title: nameOf(r),
     venue: dash(r.Venue), hoursOutdoor: num(r.Hrs_Outdoor), hoursIndoor: num(r.Hrs_Indoor),
-    intensity: dash(r.Intensity), fueling: dash(r.Fueling),
+    intensity: dash(r.Intensity), fueling: dash(r.Fueling), steps: dash(r.Steps),
     planB: dash(r.Alt_If_Recovery_Lacking).replace(/^if recovery is lacking:\s*/i, ''),
     indoorPlan: dash(r.Bad_Weather_Indoor_Plan), coach: coachSections(r.Coach_Comments)
   }
@@ -247,7 +247,7 @@ function rowSessions(r) {
       return {
         ...s, label: p.label, dayType: title, title, workout: cap(workout.replace(/[.,;]?$/, '.')),
         duration: cap(durationIn(workout)), hoursOutdoor: null, hoursIndoor: null,
-        fueling: fueling[i], extra: [], planB: '', indoorPlan: '', coach: [], gapBefore
+        fueling: fueling[i], steps: '', extra: [], planB: '', indoorPlan: '', coach: [], gapBefore
       }
     })
     // Plan B, bad weather and coach notes cover every part, so they follow the last one.

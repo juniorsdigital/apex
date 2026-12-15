@@ -5,6 +5,8 @@ import { savePlan, updatePlan } from '../app.js'
 import { formatDate, toast, friendlyError } from '../lib/util.js'
 
 const MAX_BYTES = 5_000_000
+// Example plan. Its Notes column explains how rides become Intervals.icu / MyWhoosh workouts.
+export const PLAN_TEMPLATE_URL = './samples/training-plan-template.csv'
 const short = key => formatDate(key, { month: 'short', day: 'numeric' })
 
 /** A message if the file can't be a plan CSV, else null. */
@@ -76,9 +78,12 @@ export function renderPlanDrop() {
     <h2>Load your training plan</h2>
     <p class="muted">Drop the plan CSV here, or choose the file. Each row is a day with its date, workout and notes; rows that share a date are that day's sessions.
       When your plan changes, load the new file and it replaces this one. Journal entries are kept.</p>
-    <button class="btn btn-primary" type="button">Choose plan file</button>
+    <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;justify-content:center">
+      <button class="btn btn-primary" type="button" id="choose-plan">Choose plan file</button>
+      <a class="btn btn-ghost" href="${PLAN_TEMPLATE_URL}" download>Download template</a>
+    </div>
   `
-  zone.querySelector('button').addEventListener('click', choosePlanFile)
+  zone.querySelector('#choose-plan').addEventListener('click', choosePlanFile)
   zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('is-over') })
   zone.addEventListener('dragleave', () => zone.classList.remove('is-over'))
   zone.addEventListener('drop', e => {

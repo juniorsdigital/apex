@@ -31,6 +31,29 @@ Hours are the day's total riding. On those days the journal saves a feel and a n
 
 `Day_Type` sets the colour (rest, easy, endurance, threshold, intervals, test, rehearsal, race, strength); on a day with several sessions the hardest one sets it. The goal race is the `NATIONALS` day, or otherwise the last race.
 
+## Workouts on MyWhoosh (via Intervals.icu)
+
+Every ride in the plan is sent to your Intervals.icu calendar as a structured workout, and Intervals.icu sends the next 7 days to MyWhoosh (and Zwift, Garmin, Wahoo) ready to ride with one click. Once connected it runs by itself: loading a plan, **Update dates** and **Undo** all resend the rides from today on; changed days are updated and days no longer in the plan are removed. Only events Apex created are touched.
+
+Setup (once):
+
+1. Run `supabase/schema.sql` again (adds `intervals_links`) and deploy the function: `supabase functions deploy intervals-sync --no-verify-jwt` (the function checks the sign-in itself).
+2. In Intervals.icu: Settings → Connections → MyWhoosh. Set the same FTP in Intervals.icu and MyWhoosh: targets go as % of FTP.
+3. In Apex: Profile → Intervals.icu → MyWhoosh, paste the API key (Intervals.icu → Settings → Developer Settings) and **Connect**. The plan goes out straight away.
+
+What is sent: rides only. Rest, lift/gym and race days (`Race`, `Nationals`, `Gran Fondo`, `E-Fondo`, or `Venue` `Event`) are not. Each ride is fitted to `Hrs_Indoor`, the trainer time.
+
+The converter reads the `Workout` text as plans already write it. [`samples/training-plan-template.csv`](apex-athlete/samples/training-plan-template.csv) (the **Template** button on the Plan page) has a row for each rule, explained in its `Notes` column:
+
+- Blocks are separated by ` · `. `WU` starts the warm-up and `CD` the cool-down.
+- A block is a length, `@`, then a target with % of FTP in brackets: `2h35 @ 180-228 W (56-71%)`, `60 min @ <176 W (55%)`. Lengths: `45 min`, `30 s`, `2h`, `1h30`, `50-65 min` (the middle). Text after the first comma (`climbs ≤239 W`, `flat`, `incl. …`) is not sent.
+- Repeats: `3×20 min @ … (89-94%), 5 min @ … (50%) between` (also `3 min easy between`, `full recovery between`). Sets: `4×(13×30 s @ … (115-121%) / 15 s @ … (50-60%)), 3 min @ … between`.
+- Ramps: `building 148→223 W (46→70%)`. Efforts inside a block: `… with 3×1 min @ … (105-120%)`, `…, last 10 min 3×1 min @ ~318 W (100%)`.
+- `to 2h30 total` runs until that time from the start; `(2h on the trainer)` after it wins. `optional …` blocks are left out.
+- Watts with no % (`700+ W`) use the plan's FTP. `20 min max` goes at 102-108%: turn ERG off for it.
+
+For anything else, add a **`Steps`** column in Intervals.icu workout syntax; it is sent as written instead. After each send, Apex lists any ride it couldn't read.
+
 ## Layout
 
 ```
@@ -39,10 +62,12 @@ apex-athlete/          the app (deployed to Vercel as `apexathlete`)
   app.js               state, routing, auth wiring
   config.js            Supabase URL + publishable key
   styles.css
-  lib/                 supabase client, data store (guest/cloud), plan and nutrition parsers, motion, utils
+  lib/                 supabase client, data store (guest/cloud), plan and nutrition parsers,
+                       workout converter + Intervals.icu link, motion, utils
   components/          one file per view, plus shared session, journal form and season route
-  samples/             nutrition plan CSV template
+  samples/             training plan and nutrition plan CSV templates
 supabase/schema.sql    tables + row level security
+supabase/functions/    intervals-sync: sends planned rides to Intervals.icu (holds the API key)
 docs/                  design notes
 ```
 
