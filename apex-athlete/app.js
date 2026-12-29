@@ -1,10 +1,12 @@
-import { getSessionUser, onAuthStateChange } from './lib/supabase.js'
+import { getSessionUser, storedSessionUser, onAuthStateChange } from './lib/supabase.js'
+import { readCache, writeCache, clearCache } from './lib/cache.js'
 import { createGuestStore, createCloudStore } from './lib/store.js'
 import { parsePlan, mergePlanCsv } from './lib/plan.js'
 import { parseNutrition } from './lib/nutrition.js'
 import { esc, refreshIcons, toast, friendlyError } from './lib/util.js'
 import { loadIntervalsLink, pushPlanToIntervals } from './lib/intervals.js'
 import { enterPage, grow } from './lib/motion.js'
+import { installGestures } from './lib/gestures.js'
 import { renderLogin } from './components/LoginView.js'
 import { renderSidebar, NAV_ITEMS, LOGO_SVG } from './components/Sidebar.js'
 import { renderHeader } from './components/Header.js'
@@ -43,12 +45,21 @@ export const state = {
   nutritionMeta: null,
   checks: {},        // meals eaten and groceries in the cart, by key
   intervals: null,   // Intervals.icu link (no key), or null; see lib/intervals.js
+  raw: null,         // rows as loaded, kept on this device (lib/cache.js) for the next launch
   currentView: lastView[savedMode()],
   loading: true,
   error: null
 }
 
 const root = document.getElementById('app')
+// Swipe between pages and pull down to refresh (lib/gestures.js).
+installGestures({
+  root,
+  getView: () => state.currentView,
+  canOpen: view => !!state.user || GUEST_VIEWS.includes(view),
+  navigate,
+  refresh: () => reload()
+})
 let shownView = null  // the view on screen, so only a change of page animates
 let growing = false   // a mode switch brings its own motion
 
@@ -87,15 +98,56 @@ function applyNutrition(row) {
   state.checks = row?.checks || {}
 }
 
-export async function reload() {
-  const data = await state.store.load()
-  state.profile = data.profile || {}
-  state.readiness = data.readiness || {}
-  state.journal = data.journal || {}
-  applyPlan(data.plan)
-  applyNutrition(data.nutrition)
-  state.intervals = state.user ? await loadIntervalsLink(state.user.id) : null
+// Rows as loaded, as one string per part, to tell whether a refresh changed anything.
+const signature = raw => JSON.stringify([raw.profile, raw.readiness, raw.journal, raw.plan?.uploaded_at, raw.plan?.csv,
+  raw.nutrition?.uploaded_at, raw.nutrition?.csv, raw.nutrition?.checks, raw.intervals])
+
+function applyData(raw) {
+  state.raw = raw
+  state.profile = raw.profile || {}
+  state.readiness = raw.readiness || {}
+  state.journal = raw.journal || {}
+  applyPlan(raw.plan)
+  applyNutrition(raw.nutrition)
+  state.intervals = raw.intervals || null
+}
+
+/** Keep this account's data on the device for the next launch. */
+function saveLocalCopy() {
+  if (state.user && state.raw && state.store.kind === 'cloud') writeCache(state.user.id, state.raw)
+}
+
+// A refresh that lands while the rider is typing or has a sheet open waits for
+// their next page change, so it never wipes what they're doing.
+const busy = () => !!document.querySelector('.modal-overlay') ||
+  !!document.activeElement?.closest?.('#app input, #app textarea, #app select')
+
+/**
+ * Load everything for the current account (or guest) and show it. The account's
+ * rows and its Intervals.icu link load side by side. With { quiet: true } the
+ * page is only redrawn if something changed (used after opening on the saved copy).
+ */
+export async function reload({ quiet = false } = {}) {
+  const user = state.user
+  const [data, intervals] = await Promise.all([
+    state.store.load(),
+    user ? loadIntervalsLink(user.id) : null
+  ])
+  if (state.user?.id !== user?.id) return // signed in or out meanwhile; that load wins
+  if (data.error && state.raw && state.store.kind === 'cloud') {
+    // Offline or Supabase down: keep showing the saved copy, with the banner.
+    state.error = data.error.message
+    renderApp()
+    return
+  }
+  const raw = { profile: data.profile, readiness: data.readiness, journal: data.journal, plan: data.plan, nutrition: data.nutrition, intervals }
+  const changed = !state.raw || signature(raw) !== signature(state.raw)
+  const hadError = state.error
+  applyData(raw)
   state.error = data.error ? data.error.message : null
+  if (!data.error) saveLocalCopy()
+  if (quiet && !changed && !hadError && !state.error) return
+  if (quiet && busy()) return // the next page change draws the new data
   renderApp()
 }
 
@@ -126,6 +178,7 @@ export async function savePlan(fileName, csv) {
   const { data, error } = await state.store.savePlan(fileName, csv)
   if (error) return { error }
   applyPlan(data)
+  if (state.raw) { state.raw.plan = data; saveLocalCopy() }
   renderApp()
   // Passive: a new or changed plan goes to Intervals.icu without asking.
   if (state.intervals?.auto_push) syncIntervals()
@@ -154,6 +207,7 @@ export async function saveNutrition(fileName, csv) {
   const { data, error } = await state.store.saveNutrition(fileName, csv)
   if (error) return { error }
   applyNutrition(data)
+  if (state.raw) { state.raw.nutrition = data; saveLocalCopy() }
   renderApp()
   return { nutrition: state.nutrition }
 }
@@ -168,12 +222,16 @@ export async function setChecks(keys, on) {
     if (on) state.checks[k] = true
     else delete state.checks[k]
   }
+  if (state.raw?.nutrition) { state.raw.nutrition = { ...state.raw.nutrition, checks: { ...state.checks } }; saveLocalCopy() }
   return state.store.saveChecks({ ...state.checks })
 }
 
 export async function saveJournal(date, entry) {
   const { error } = await state.store.saveJournal(date, entry)
-  if (!error) state.journal[date] = { ...state.journal[date], ...entry, entry_date: date }
+  if (!error) {
+    state.journal[date] = { ...state.journal[date], ...entry, entry_date: date }
+    if (state.raw) { state.raw.journal = state.journal; saveLocalCopy() }
+  }
   return { error }
 }
 
@@ -236,20 +294,51 @@ export function renderApp() {
 }
 
 async function setUser(user) {
-  if ((user?.id || null) === (state.user?.id || null)) return
+  if ((user?.id || null) === (state.user?.id || null)) {
+    if (user) state.user = user // same account, fresher token
+    return
+  }
+  if (!user) clearCache() // signed out: nothing of the account stays on the device
   state.user = user
   state.store = user ? createCloudStore(user) : createGuestStore()
+  state.raw = null
+  state.error = null
   if (!user && !GUEST_VIEWS.includes(state.currentView)) state.currentView = modeOf(state.currentView) === 'fuel' ? 'fuel-today' : 'today'
   if (user && state.currentView === 'login') state.currentView = lastView[savedMode()]
   await reload()
 }
 
 async function init() {
+  // Open straight onto the copy saved at the last launch, without waiting for
+  // the sign-in check or the network; fresh data replaces it when it arrives.
+  const stored = storedSessionUser()
+  const session = getSessionUser() // starts loading Supabase straight away
+  const saved = stored && await readCache(stored.id)
+  if (saved) {
+    state.user = stored
+    state.store = createCloudStore(stored)
+    applyData(saved)
+    state.loading = false
+  }
   renderApp()
-  state.user = await getSessionUser()
-  if (state.user) state.store = createCloudStore(state.user)
+
+  const user = await session
   state.loading = false
-  await reload()
+  if (saved && user?.id === stored.id) {
+    state.user = user
+    await reload({ quiet: true })
+  } else if (saved && !user && storedSessionUser()) {
+    // Still signed in on this device, but the sign-in server couldn't be
+    // reached (offline): keep the saved copy on screen, with the banner.
+    state.error = "couldn't reach the server"
+    renderApp()
+  } else if (saved) {
+    await setUser(user) // signed out, or another account, since the copy was saved
+  } else {
+    state.user = user
+    if (user) state.store = createCloudStore(user)
+    await reload()
+  }
   onAuthStateChange(setUser)
 }
 

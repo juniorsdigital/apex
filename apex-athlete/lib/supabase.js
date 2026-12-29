@@ -6,7 +6,9 @@ let clientPromise = null
 export function getClient() {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return Promise.resolve(null)
   if (!clientPromise) {
-    clientPromise = import('https://esm.sh/@supabase/supabase-js@2.45.4')
+    // supabase-js 2.45.4 as one file served with the app (see tools/build-vendor.sh),
+    // instead of a chain of imports from esm.sh on every cold start.
+    clientPromise = import('../vendor/supabase.js')
       .then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_ANON_KEY))
       .catch(err => { console.warn('Supabase unavailable:', err); return null })
   }
@@ -48,6 +50,22 @@ export async function verifyEmailCode(email, token) {
 export async function signOut() {
   const sb = await getClient()
   if (sb) await sb.auth.signOut()
+}
+
+/**
+ * The account this device was last signed in to, read straight from storage
+ * without waiting for Supabase (no token refresh, no network). Used only to
+ * show that account's saved copy of the plan while the real sign-in finishes.
+ */
+export function storedSessionUser() {
+  try {
+    const ref = new URL(SUPABASE_URL).hostname.split('.')[0]
+    const saved = JSON.parse(localStorage.getItem(`sb-${ref}-auth-token`) || 'null')
+    const user = saved?.user || saved?.currentSession?.user
+    return user?.id ? user : null
+  } catch {
+    return null
+  }
 }
 
 export async function getSessionUser() {
