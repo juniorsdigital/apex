@@ -83,6 +83,11 @@ create table if not exists public.nutrition_plans (
   uploaded_at  timestamptz not null default now()
 );
 
+-- Apex keeps a copy of the plans on the phone and downloads a CSV again only
+-- when its hash changes. Generated, so every write keeps it right.
+alter table public.training_plans add column if not exists csv_hash text generated always as (md5(csv)) stored;
+alter table public.nutrition_plans add column if not exists csv_hash text generated always as (md5(csv)) stored;
+
 alter table public.profiles  enable row level security;
 alter table public.rides     enable row level security;
 alter table public.readiness enable row level security;

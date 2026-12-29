@@ -99,8 +99,8 @@ function applyNutrition(row) {
 }
 
 // Rows as loaded, as one string per part, to tell whether a refresh changed anything.
-const signature = raw => JSON.stringify([raw.profile, raw.readiness, raw.journal, raw.plan?.uploaded_at, raw.plan?.csv,
-  raw.nutrition?.uploaded_at, raw.nutrition?.csv, raw.nutrition?.checks, raw.intervals])
+const signature = raw => JSON.stringify([raw.profile, raw.readiness, raw.journal, raw.plan?.uploaded_at, raw.plan?.csv_hash, raw.plan?.csv,
+  raw.nutrition?.uploaded_at, raw.nutrition?.csv_hash, raw.nutrition?.csv, raw.nutrition?.checks, raw.intervals])
 
 function applyData(raw) {
   state.raw = raw
@@ -130,7 +130,7 @@ const busy = () => !!document.querySelector('.modal-overlay') ||
 export async function reload({ quiet = false } = {}) {
   const user = state.user
   const [data, intervals] = await Promise.all([
-    state.store.load(),
+    state.store.load(state.raw), // the saved copy lets unchanged plans skip the download
     user ? loadIntervalsLink(user.id) : null
   ])
   if (state.user?.id !== user?.id) return // signed in or out meanwhile; that load wins

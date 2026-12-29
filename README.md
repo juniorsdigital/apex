@@ -79,7 +79,7 @@ docs/                  design notes
 A launch doesn't wait on the network:
 
 - **App files** come from the phone's copy (service worker, stale-while-revalidate). A new deploy shows up on the launch after the one that fetched it.
-- **Your data** opens from the copy saved on the device at the last launch (IndexedDB, cleared on sign-out), then refreshes in the background and redraws only if something changed. Pull down at the top of a page to refresh by hand. Offline, the saved copy stays on screen with the sync banner.
+- **Your data** opens from the copy saved on the device at the last launch (IndexedDB, cleared on sign-out), then refreshes in the background and redraws only if something changed. The plan and nutrition CSVs are downloaded again only when their `csv_hash` (a generated column, see `supabase/schema.sql`) changes; a project without the column downloads them every time, as before. Pull down at the top of a page to refresh by hand. Offline, the saved copy stays on screen with the sync banner.
 - **No third-party CDNs** at launch: supabase-js and the icons are in `vendor/`, every module is preloaded in `index.html`, and the font no longer holds up the first screen. When adding a file, list it in `index.html` (modulepreload) and in `SHELL` in `sw.js`.
 
 ## Gestures

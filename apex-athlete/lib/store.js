@@ -113,20 +113,36 @@ async function upsertJournal(sb, rows) {
   return { error }
 }
 
+// A plan row (training or nutrition). With a saved copy, read the small columns
+// first and download the CSV only if its hash differs. A project without the
+// csv_hash column (schema.sql not run again yet) gets the whole row, as before.
+async function planRow(sb, uid, table, light, saved) {
+  const full = () => sb.from(table).select('*').eq('user_id', uid).maybeSingle()
+  if (!saved?.csv || !saved.csv_hash) return full()
+  const head = await sb.from(table).select(light).eq('user_id', uid).maybeSingle()
+  if (head.error && /csv_hash/.test(head.error.message || '')) return full()
+  if (head.error || !head.data) return head
+  if (head.data.csv_hash !== saved.csv_hash) return full()
+  return { data: { ...head.data, csv: saved.csv }, error: null }
+}
+
 export function createCloudStore(user) {
   const uid = user.id
 
   return {
     kind: 'cloud',
 
-    async load() {
+    // `saved` is the copy kept on this device (lib/cache.js). A plan whose
+    // csv_hash matches the saved copy's isn't downloaded again; only its small
+    // columns are read. Without a saved copy the whole row is read in one go.
+    async load(saved = null) {
       const sb = await getClient()
       const [profile, readiness, journal, plan, nutrition] = await Promise.all([
         sb.from('profiles').select('*').eq('id', uid).maybeSingle(),
         sb.from('readiness').select('*').eq('user_id', uid),
         sb.from('journal').select('*').eq('user_id', uid),
-        sb.from('training_plans').select('*').eq('user_id', uid).maybeSingle(),
-        sb.from('nutrition_plans').select('*').eq('user_id', uid).maybeSingle()
+        planRow(sb, uid, 'training_plans', 'user_id, file_name, uploaded_at, csv_hash', saved?.plan),
+        planRow(sb, uid, 'nutrition_plans', 'user_id, file_name, uploaded_at, checks, csv_hash', saved?.nutrition)
       ])
       const nutritionError = noNutritionTable(nutrition.error) ? null : nutrition.error
       const error = profile.error || readiness.error || journal.error || plan.error || nutritionError
