@@ -1,10 +1,13 @@
-// Apex service worker — lets the installed app open offline.
-// App files: network first, so a new deploy shows up on the next launch; the
-// cached copy is used only when the network fails. Pinned CDN files (fonts,
-// icons, supabase-js): cache first. Supabase API calls are never cached.
+// Apex service worker — opens the installed app from this phone's copy of the
+// app files, so a launch never waits on the network for them.
+// App files: stale-while-revalidate. The cached copy is served at once and the
+// network copy refreshes the cache in the background, so a new deploy shows up
+// on the launch after the one that fetched it. Without a cached copy (first
+// visit) the network is used. Other origins (fonts): cache first. Supabase API
+// calls are never cached.
 // Bump VERSION when the list of SHELL files changes.
 
-const VERSION = 'apex-v5'
+const VERSION = 'apex-v6'
 const SHELL = [
   './',
   './index.html',
@@ -13,6 +16,10 @@ const SHELL = [
   './styles.css',
   './manifest.webmanifest',
   './icons/icon-192.png',
+  './vendor/lucide.js',
+  './vendor/supabase.js',
+  './lib/cache.js',
+  './lib/gestures.js',
   './lib/intervals.js',
   './lib/motion.js',
   './lib/nutrition.js',
@@ -61,25 +68,28 @@ self.addEventListener('fetch', event => {
   if (url.hostname.endsWith('.supabase.co')) return
 
   if (url.origin === self.location.origin) {
-    event.respondWith(networkFirst(request))
+    event.respondWith(staleWhileRevalidate(event))
   } else {
     event.respondWith(cacheFirst(request))
   }
 })
 
-async function networkFirst(request) {
+async function staleWhileRevalidate(event) {
+  const { request } = event
   const cache = await caches.open(VERSION)
-  try {
-    const response = await fetch(request)
-    if (response.ok) cache.put(request, response.clone())
+  // Every navigation (with the magic-link hash or a query string too) is the
+  // one-page app, kept under index.html.
+  const key = request.mode === 'navigate' ? './index.html' : request
+  const cached = await cache.match(key)
+  const fresh = fetch(request).then(response => {
+    if (response.ok && !response.redirected) cache.put(key, response.clone())
     return response
-  } catch (err) {
-    // Navigations carry the magic-link hash or a query string; serve the shell.
-    const cached = await cache.match(request, { ignoreSearch: true })
-      || (request.mode === 'navigate' && await cache.match('./index.html'))
-    if (cached) return cached
-    throw err
+  })
+  if (cached) {
+    event.waitUntil(fresh.catch(() => {}))
+    return cached
   }
+  return fresh
 }
 
 async function cacheFirst(request) {

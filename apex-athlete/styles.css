@@ -960,3 +960,31 @@ textarea.input { resize: vertical; line-height: 1.45; }
   .recipe-go { grid-row: 1 / span 2; grid-column: 2; }
   .prep-card { padding: var(--space-5); }
 }
+
+/* ─── Gestures ─── */
+/* Page swipes (lib/gestures.js): on the page the browser keeps vertical scrolling
+   and pinch zoom, and leaves sideways drags to the script. Inner scrollers and
+   the swipeable calendars and panes set their own touch-action. */
+.app-main { touch-action: pan-y pinch-zoom; }
+/* Pull to refresh is drawn by the app, so the page's own overscroll is turned
+   off: no iOS bounce at the top to fight the pull, and no built-in browser
+   pull-to-refresh (Chrome) reloading the page as well. */
+html { overscroll-behavior-y: none; }
+.ptr {
+  position: fixed; left: 50%; z-index: 9; width: 40px; height: 40px; pointer-events: none;
+  display: grid; place-items: center; border-radius: 50%;
+  background: var(--color-surface); border: 1px solid var(--color-divider);
+  box-shadow: 0 4px 14px #0b122026;
+}
+.ptr-ring {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2.5px solid var(--color-text-faint); border-top-color: transparent;
+  transition: border-color var(--transition);
+}
+.ptr.is-ready .ptr-ring, .ptr.is-refreshing .ptr-ring { border-color: var(--color-primary); border-top-color: transparent; }
+.ptr.is-refreshing .ptr-ring { animation: ptr-spin 0.8s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+/* Reduced motion stops the spin (see the global rule); a full ring still says "working". */
+@media (prefers-reduced-motion: reduce) {
+  .ptr.is-refreshing .ptr-ring { border-top-color: var(--color-primary); }
+}

@@ -3,16 +3,25 @@
 
 const EASE_OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
 const busy = new WeakSet()
+let pendingSlide = null  // set by a page swipe so the next page slides in instead of fading
 
 export function reducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-/** Fade a freshly shown page up into place. */
+/** Fade a freshly shown page up into place (or slide it in after a page swipe). */
 export function enterPage(el) {
+  const slide = pendingSlide && performance.now() < pendingSlide.until ? pendingSlide.dir : 0
+  pendingSlide = null
+  if (slide) return slideIn(el, slide)
   if (!el || reducedMotion() || !el.animate) return
   el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
     { duration: 240, easing: EASE_OUT })
+}
+
+/** Make the next enterPage (within a second) slide in from the side `dir` points to. */
+export function slideNextPage(dir) {
+  pendingSlide = { dir, until: performance.now() + 1000 }
 }
 
 /** Slide `el` out towards where `dir` came from. dir 1 = next (moves left), -1 = previous. */
@@ -64,8 +73,10 @@ export function snapBack(el) {
  * (with resistance when `canGo(dir)` is false). A long or quick enough swipe
  * calls `onSwipe(dir)`: 1 when swiped left (next), -1 when swiped right (previous).
  * Swipes starting in text fields or `[data-no-swipe]` are left alone.
+ * Marks `el` with data-swipe so page-level swipes don't fight it.
  */
 export function swipeable(el, { target = () => el, canGo = () => true, onSwipe }) {
+  el.dataset.swipe = ''  // page swipes (lib/gestures.js) leave this element alone
   let start = null
   let axis = null
   let dx = 0

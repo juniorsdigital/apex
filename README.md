@@ -62,14 +62,29 @@ apex-athlete/          the app (deployed to Vercel as `apexathlete`)
   app.js               state, routing, auth wiring
   config.js            Supabase URL + publishable key
   styles.css
-  lib/                 supabase client, data store (guest/cloud), plan and nutrition parsers,
-                       workout converter + Intervals.icu link, motion, utils
+  lib/                 supabase client, data store (guest/cloud), saved copy on the device (cache.js),
+                       plan and nutrition parsers, workout converter + Intervals.icu link,
+                       motion, touch gestures, utils
+  vendor/              supabase-js and the used lucide icons, built by tools/build-vendor.sh
   components/          one file per view, plus shared session, journal form and season route
   samples/             training plan and nutrition plan CSV templates
+tools/build-vendor.sh  rebuilds vendor/ (after a version change or a new icon)
 supabase/schema.sql    tables + row level security
 supabase/functions/    intervals-sync: sends planned rides to Intervals.icu (holds the API key)
 docs/                  design notes
 ```
+
+## Fast start
+
+A launch doesn't wait on the network:
+
+- **App files** come from the phone's copy (service worker, stale-while-revalidate). A new deploy shows up on the launch after the one that fetched it.
+- **Your data** opens from the copy saved on the device at the last launch (IndexedDB, cleared on sign-out), then refreshes in the background and redraws only if something changed. The plan and nutrition CSVs are downloaded again only when their `csv_hash` (a generated column, see `supabase/schema.sql`) changes; a project without the column downloads them every time, as before. Pull down at the top of a page to refresh by hand. Offline, the saved copy stays on screen with the sync banner.
+- **No third-party CDNs** at launch: supabase-js and the icons are in `vendor/`, every module is preloaded in `index.html`, and the font no longer holds up the first screen. When adding a file, list it in `index.html` (modulepreload) and in `SHELL` in `sw.js`.
+
+## Gestures
+
+On a phone, swipe the page left or right to move between the tabs of Train or Fuel (calendars and the grocery trip keep their own swipes), and pull down at the top of a page to refresh.
 
 ## Setup
 

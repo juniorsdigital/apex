@@ -14,10 +14,43 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <!-- The font loads without holding up the first screen; text shows in the system font until it arrives. -->
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" onload="this.onload=null;this.rel='stylesheet'">
   <link rel="stylesheet" href="./styles.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%232747d9'/%3E%3Cpath d='M6 25h5l4-9 4 6 3-4 3 3 5 4' stroke='%23e7f23c' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
-  <script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js"></script>
+  <!-- Every app file is fetched at once instead of one import at a time. Add new files here and to SHELL in sw.js. -->
+  <link rel="modulepreload" href="./app.js">
+  <link rel="modulepreload" href="./config.js">
+  <link rel="modulepreload" href="./vendor/supabase.js">
+  <link rel="modulepreload" href="./lib/cache.js">
+  <link rel="modulepreload" href="./lib/gestures.js">
+  <link rel="modulepreload" href="./lib/intervals.js">
+  <link rel="modulepreload" href="./lib/motion.js">
+  <link rel="modulepreload" href="./lib/nutrition.js">
+  <link rel="modulepreload" href="./lib/plan.js">
+  <link rel="modulepreload" href="./lib/store.js">
+  <link rel="modulepreload" href="./lib/supabase.js">
+  <link rel="modulepreload" href="./lib/util.js">
+  <link rel="modulepreload" href="./lib/workout.js">
+  <link rel="modulepreload" href="./components/DaySession.js">
+  <link rel="modulepreload" href="./components/FuelPlan.js">
+  <link rel="modulepreload" href="./components/FuelToday.js">
+  <link rel="modulepreload" href="./components/GroceryView.js">
+  <link rel="modulepreload" href="./components/Header.js">
+  <link rel="modulepreload" href="./components/JournalForm.js">
+  <link rel="modulepreload" href="./components/JournalView.js">
+  <link rel="modulepreload" href="./components/JourneyView.js">
+  <link rel="modulepreload" href="./components/LoginView.js">
+  <link rel="modulepreload" href="./components/NutritionUpload.js">
+  <link rel="modulepreload" href="./components/PlanUpload.js">
+  <link rel="modulepreload" href="./components/PlanView.js">
+  <link rel="modulepreload" href="./components/ProfileView.js">
+  <link rel="modulepreload" href="./components/RecipesView.js">
+  <link rel="modulepreload" href="./components/SeasonProfile.js">
+  <link rel="modulepreload" href="./components/Sidebar.js">
+  <link rel="modulepreload" href="./components/TodayView.js">
+  <!-- Only the icons the app uses (see tools/build-vendor.sh), served with the app. -->
+  <script defer src="./vendor/lucide.js"></script>
 </head>
 <body>
   <div id="app"></div>
